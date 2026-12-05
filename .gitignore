@@ -11,3 +11,4 @@ wheels/
 docs
 try.py
 uv.lock
+.env

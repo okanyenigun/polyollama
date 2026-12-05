@@ -65,14 +65,37 @@ class OllamaPool:
     # ── lifecycle ─────────────────────────────────────────────────────────────
 
     def start(self) -> "OllamaPool":
-        """Start all servers sequentially (blocking). Use start_async for concurrency."""
-        for srv in self._servers:
-            srv.start()
+        """Start all servers sequentially (blocking). Use start_async for concurrency.
+
+        If any server fails to start, all servers in the pool are stopped.
+        """
+        try:
+            for srv in self._servers:
+                srv.start()
+        except BaseException:
+            self.stop()
+            raise
         return self
 
     async def start_async(self) -> "OllamaPool":
-        """Start all servers concurrently (non-blocking, faster than start())."""
-        await asyncio.gather(*[asyncio.to_thread(srv.start) for srv in self._servers])
+        """Start all servers concurrently (non-blocking, faster than start()).
+
+        If any server fails to start, or the call is cancelled, all servers in
+        the pool are stopped.
+        """
+        startup = asyncio.gather(
+            *[asyncio.to_thread(srv.start) for srv in self._servers],
+            return_exceptions=True,
+        )
+        try:
+            for result in await asyncio.shield(startup):
+                if isinstance(result, BaseException):
+                    raise result
+        except BaseException:
+            # Startup threads can't be interrupted: let them finish, then stop
+            await startup
+            self.stop()
+            raise
         return self
 
     def stop(self) -> None:

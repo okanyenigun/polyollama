@@ -18,6 +18,7 @@ Usage
 """
 
 import os
+import socket
 import time
 import subprocess
 import urllib.request
@@ -61,7 +62,7 @@ class OllamaServer:
 
     @property
     def url(self) -> str:
-        """Base URL understood by the Ollama / LangChain client."""
+        """Base URL understood by the Ollama client."""
         return f"http://{self.host}:{self.port}"
 
     @property
@@ -74,14 +75,21 @@ class OllamaServer:
     # ------------------------------------------------------------------
 
     def start(self) -> "OllamaServer":
-        """Start the Ollama server process and wait until it is ready."""
+        """Start the Ollama server process and wait until it is ready.
+
+        Raises RuntimeError if the port is already taken.
+        """
         if self.is_running:
             return self
+
+        self._ensure_port_free()
 
         # Set OLLAMA_HOST to ensure the server listens on the correct port
         env = os.environ.copy()
         env["OLLAMA_HOST"] = f"{self.host}:{self.port}"
         env["OLLAMA_NUM_PARALLEL"] = str(self.num_parallel)
+        if self.num_ctx is not None:
+            env["OLLAMA_CONTEXT_LENGTH"] = str(self.num_ctx)
 
         # Start the Ollama server process
         self._process = subprocess.Popen(
@@ -91,7 +99,12 @@ class OllamaServer:
             stderr=subprocess.DEVNULL,
         )
 
-        self._wait_until_ready()
+        try:
+            self._wait_until_ready()
+        except BaseException:
+            # Don't leave the process behind, including on Ctrl+C
+            self.stop()
+            raise
         return self
 
     def stop(self) -> None:
@@ -103,12 +116,32 @@ class OllamaServer:
                 self._process.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 self._process.kill()
+                self._process.wait()
             self._process = None
-        return
 
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _ensure_port_free(self) -> None:
+        """Raise if we can't listen on the port.
+
+        Otherwise whatever already holds it would answer the readiness check.
+        """
+        try:
+            family, kind, proto, _, address = socket.getaddrinfo(
+                self.host, self.port, type=socket.SOCK_STREAM
+            )[0]
+            with socket.socket(family, kind, proto) as sock:
+                if os.name != "nt":
+                    # Ignore closed connections lingering in TIME_WAIT
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(address)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Cannot start Ollama server: {self.host}:{self.port} "
+                f"is not available ({exc.strerror})."
+            ) from exc
 
     def _wait_until_ready(self) -> None:
         """Poll the server until it responds or the process exits, up to the startup timeout."""
