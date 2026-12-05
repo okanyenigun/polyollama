@@ -16,15 +16,11 @@ Requirements
 
 Quickstart
 ----------
-    from polyollama.mps import MPSContext
-    from polyollama import parallel_distributed_inference
+    from polyollama import MPSContext, OllamaPool
 
-    with MPSContext(gpu_id=0) as mps:
-        results = await parallel_distributed_inference(
-            model="gemma2:2b",
-            questions=questions,
-            extra_ports=[11435, 11436, 11437],
-        )
+    with MPSContext(gpu_id=0):
+        with OllamaPool(ports=[11435, 11436, 11437]) as pool:
+            print(pool.urls)  # send requests to these with any Ollama client
 """
 
 import os
@@ -150,7 +146,7 @@ class MPSContext:
         env["CUDA_MPS_PIPE_DIRECTORY"] = pipe_dir
         result = subprocess.run(
             ["nvidia-cuda-mps-control"],
-            input="get_defeault_active_thread_percentage\n",
+            input="get_default_active_thread_percentage\n",
             env=env,
             capture_output=True,
             text=True,
@@ -166,7 +162,6 @@ class MPSContext:
             "CUDA_MPS_ACTIVE_THREAD_PERCENTAGE",
         ):
             os.environ.pop(key, None)
-        return
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -181,4 +176,3 @@ class MPSContext:
             os.environ["CUDA_MPS_ACTIVE_THREAD_PERCENTAGE"] = str(
                 self.thread_percentage
             )
-        return

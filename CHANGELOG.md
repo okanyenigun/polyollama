@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.1] - 2026-12-05
+
+### Added
+- pytest test suite.
+- GitHub Actions workflows for CI and for releasing to PyPI.
+
+### Fixed
+- `num_ctx` was ignored; it now sets `OLLAMA_CONTEXT_LENGTH` for each server.
+- A server that failed to become ready was left running.
+- Starting on a port already in use could report success; it now raises `RuntimeError`.
+- A pool that failed or was cancelled during startup left servers running.
+- Misspelled command in the MPS daemon status check.
+
+### Removed
+- `parallel_inference` and `parallel_batch_inference` (`polyollama/inference.py`).
+- `polyollama/misc/example_utils.py`.
+- Optional dependency groups `[inference]` and `[all]`, including the LangChain dependencies.
+
 ## [0.2.0] - 2026-03-10
 
 ### Added
